@@ -178,6 +178,7 @@ After readiness, `GetScanStatus()` returns:
 
 - `state`: `"idle"`, `"ready"`, `"waiting"`, `"paused"`, `"complete"`, `"stopped"`, or `"unavailable"`. The former `"blocked"` state is no longer produced.
 - `running`, `paused`, `awaiting`: current state flags.
+- `canResume`: the paused sweep can be unpaused with `/bs resume`. This command leaves Who dispatch to the next eligible click. A rejected response still requires **Continue**.
 - `completedQueries`, `plannedQueries`, `remainingQueries`: sweep progress; planned count can grow during subdivision.
 - `newPlayers`: identities first stored during the sweep.
 - `returned`, `total`: last response's delivered-row and server-total counts; both reset to `0` after a reload.

@@ -354,6 +354,29 @@ class ScannerTests(unittest.TestCase):
         self.harness.execute("SlashCmdList.BATATA_SCANNER('debug')")
         self.check("chat[4]:find('Who query debug disabled.',1,true)~=nil")
 
+    def test_resume_unpauses_the_sweep_without_dispatching_a_query(self):
+        self.harness.click("assert(NS.Scanner:Start({minLevel=1,maxLevel=30}))")
+        self.harness.execute("NS.Scanner:Pause()")
+        self.check("Batata_Scanner.GetScanStatus().canResume")
+        self.check("SlashCmdList.BATATA_SCANNER('resume')")
+        self.check("not NS.Scanner:GetStatus().paused and NS.Scanner:GetStatus().awaiting and #whoCalls==1")
+        self.harness.execute("Deliver({}); NS.Scanner:Pause()")
+        self.check("SlashCmdList.BATATA_SCANNER('resume')")
+        self.check("NS.Scanner:GetStatus().cooldown>0 and not NS.Scanner:GetStatus().paused")
+        self.harness.advance(6)
+        self.check("#whoCalls==1")
+        self.harness.click('WorldFrame:GetScript("OnMouseDown")(WorldFrame)')
+        self.check("#whoCalls==2 and whoCalls[2]=='11-20'")
+
+    def test_resume_preserves_a_paused_sweep_with_a_rejected_response(self):
+        self.harness.click("assert(NS.Scanner:Start({minLevel=1,maxLevel=30}))")
+        self.harness.execute("Deliver({{fullName='Wrong Level',level=29}})")
+        self.check("NS.Scanner:GetStatus().paused and not Batata_Scanner.GetScanStatus().canResume")
+        self.check("not SlashCmdList.BATATA_SCANNER('resume') and #whoCalls==1")
+        self.reload()
+        self.check("NS.Scanner:GetStatus().paused and not Batata_Scanner.GetScanStatus().canResume")
+        self.check("not SlashCmdList.BATATA_SCANNER('resume') and #whoCalls==0")
+
     def test_reload_keeps_a_paused_sweep_paused(self):
         """Verifies that reload keeps a paused sweep paused."""
         self.harness.click("assert(NS.Scanner:Start({minLevel=1,maxLevel=30}))")

@@ -23,6 +23,7 @@ Batata Scanner saves local observations from your characters and turns them into
 | `/bs scan` | Start a scan sweep |
 | `/bs next` | Send the next queued query |
 | `/bs pause` | Pause scanning while keeping the queue |
+| `/bs resume` | Unpause the sweep and wait for the next eligible click |
 | `/bs stop` | Stop the current queue but keep collected data |
 | `/bs status` | Show current scan status and saved player count |
 | `/bs debug` | Toggle Who query and response-size diagnostics |
