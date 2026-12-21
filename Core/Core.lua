@@ -161,11 +161,7 @@ local function InitializeSavedState()
         return
     end
     local database = Batata_Scanner_DB
-    if
-        type(database) ~= "table"
-        or database.schemaVersion ~= 1
-        or database.scopes ~= nil
-    then
+    if type(database) ~= "table" or database.schemaVersion ~= 1 or database.scopes ~= nil then
         if type(database) == "table" then
             NS:Print("Saved census data was reset for database schema 1.")
         end
@@ -268,7 +264,7 @@ end)
 SLASH_BATATA_SCANNER1  = "/batata-scanner" -- Primary slash command.
 SLASH_BATATA_SCANNER2  = "/bs" -- Short slash command alias.
 -- Dispatches /bs chat commands; message is the text following the slash command.
-SlashCmdList.BATATA_SCANNER  = function(message)
+SlashCmdList.BATATA_SCANNER = function(message)
     local command = (message or ""):match("^%s*(%S*)"):lower()
     if not NS.ready then
         NS:Print("Waiting for saved data and character information.")
@@ -280,6 +276,8 @@ SlashCmdList.BATATA_SCANNER  = function(message)
         NS.Scanner:Continue()
     elseif command == "pause" then
         NS.Scanner:Pause()
+    elseif command == "resume" then
+        return NS.Scanner:Resume()
     elseif command == "stop" then
         NS.Scanner:Stop()
     elseif command == "status" then
@@ -294,6 +292,6 @@ SlashCmdList.BATATA_SCANNER  = function(message)
     elseif command == "" then
         NS.UI:Toggle()
     else
-        NS:Print("/bs: open | /bs scan | /bs next | /bs pause | /bs stop | /bs status | /bs debug")
+        NS:Print("/bs: open | /bs scan | /bs next | /bs pause | /bs resume | /bs stop | /bs status | /bs debug")
     end
 end

@@ -357,14 +357,8 @@ function Panel:Refresh()
     end
     local label       = "Stopped"
     local labelColor  = { 1, 0.3, 0.3 }
-    if status.inCombat and pausable then
-        label       = "Paused: Combat"
-        labelColor  = { 1, 0.82, 0 }
-    elseif status.inBattleground and pausable then
+    if status.inBattleground and pausable then
         label       = "Paused: Battleground"
-        labelColor  = { 1, 0.82, 0 }
-    elseif status.environmentUnavailable and pausable then
-        label       = "Paused: Unavailable"
         labelColor  = { 1, 0.82, 0 }
     elseif status.pendingLateResponse then
         label       = string.format(pausable and "Retry in %ds" or "Cooldown: %ds", status.cooldown)
@@ -394,9 +388,7 @@ function Panel:Refresh()
                 not status.pendingLateResponse
                 and not status.externalQueryPending
                 and not status.nativeWhoOpen
-                and not status.inCombat
                 and not status.inBattleground
-                and not status.environmentUnavailable
                 and not status.awaiting
                 and status.cooldown == 0
             )

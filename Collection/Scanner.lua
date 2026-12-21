@@ -16,7 +16,7 @@ local INITIAL_LEVEL_WIDTH  = 10 -- Level span of each initial query before any s
 local READY_REASON         = "Ready for the next Who query." -- Status text while the next query may be sent.
 local NATIVE_WHO_FRAMES    = { "LFGWhoListFrame", "WhoFrame" } -- Blizzard Who frames checked and silenced in sweeps.
 -- Canonical class definitions used to validate supported Who filters and race combinations.
-local CLASSES              = {
+local CLASSES = {
     { id = 1, token = "WARRIOR", name = "Warrior" },
     { id = 2, token = "PALADIN", name = "Paladin" },
     { id = 3, token = "HUNTER", name = "Hunter" },
@@ -54,6 +54,7 @@ local holdUntil     = -1000 -- Earliest send time after an interrupted query or 
 local pendingQuery -- Query whose reply is outstanding; cleared on receipt, timeout, or stop.
 local pendingContext -- Faction context key captured when the pending query was sent.
 local pauseBeforeTimeout -- Manual pause state preserved while a timed-out throttle result is classified.
+local requiresManualContinue = false -- A rejected Who reply requires an explicit retry.
 local coverageReason -- Incomplete-coverage explanation retained across transient status changes.
 local drainPending       = false -- Whether Who replies are discarded during the retry cooldown.
 local externalPending    = false -- Whether the next reply answers a non-addon Who query and is skipped.
@@ -138,45 +139,19 @@ local function ReadBoolean(reader, ...)
     end
 end
 
--- Reads combat and instance context, treating unknown state as a dispatch hold.
-local function ReadEnvironment()
-    local playerCombat    = ReadBoolean(UnitAffectingCombat, "player")
-    local locked          = ReadBoolean(InCombatLockdown)
-    local inCombat        = playerCombat == true or locked == true
-    local inBattleground  = false
-    local combatKnown     = playerCombat ~= nil and locked ~= nil
-    local instanceKnown   = false
+local BATTLEGROUND_HOLD = "Who scanning is paused inside a battleground."
+
+-- Returns battleground detection and whether both instance values were readable.
+local function ReadBattleground()
     if type(IsInInstance) == "function" then
         local succeeded,
             inside,
             instanceType = pcall(IsInInstance)
-        if
-            succeeded
-            and NS.Readable(inside)
-            and type(inside) == "boolean"
-            and NS.Readable(instanceType)
-            and type(instanceType) == "string"
-            and instanceType ~= ""
-        then
-            inBattleground  = instanceType == "pvp"
-            instanceKnown   = true
+        if succeeded and NS.Readable(instanceType) and type(instanceType) == "string" and instanceType ~= "" then
+            return instanceType == "pvp", NS.Readable(inside) and type(inside) == "boolean"
         end
     end
-    return inCombat, inBattleground, not combatKnown or not instanceKnown
-end
-
--- Returns the user-facing reason that currently blocks a new Who query, if any.
--- @param inCombat Whether player combat or combat lockdown is active.
--- @param inBattleground Whether the current instance is a battleground.
--- @param environmentUnavailable Whether a required environment getter was unreadable.
-local function EnvironmentHold(inCombat, inBattleground, environmentUnavailable)
-    if inCombat then
-        return "Who scanning is paused during combat."
-    elseif inBattleground then
-        return "Who scanning is paused inside a battleground."
-    elseif environmentUnavailable then
-        return "Who scanning is paused because combat or instance state is unavailable."
-    end
+    return false, false
 end
 
 -- Hooks available native Who frames once so visibility changes refresh scan status.
@@ -687,9 +662,10 @@ local function ReceiveWho()
         NS:Print("Who response: " .. responseSize .. ".")
     end
     if not succeeded or not returnedCount then
-        state.paused  = true
-        state.state   = "paused"
-        state.reason  = "Who result counts were unavailable. Click Continue to retry."
+        requiresManualContinue  = true
+        state.paused            = true
+        state.state             = "paused"
+        state.reason            = "Who result counts were unavailable. Click Continue to retry."
         Notify()
         return
     end
@@ -699,9 +675,10 @@ local function ReceiveWho()
     for resultIndex = 1, returnedCount do
         local info = ReadWho(resultIndex)
         if info and not MatchesQuery(info, query) then
-            state.paused  = true
-            state.state   = "paused"
-            state.reason  = "Who results did not match this query. Click Continue to retry."
+            requiresManualContinue  = true
+            state.paused            = true
+            state.state             = "paused"
+            state.reason            = "Who results did not match this query. Click Continue to retry."
             Notify()
             return
         elseif info then
@@ -792,6 +769,7 @@ local function PrepareSweep(options)
         end
     end
     sentQueries             = 0
+    requiresManualContinue  = false
     state.state             = "ready"
     state.running           = true
     state.paused            = false
@@ -909,11 +887,13 @@ function Scanner:Restore()
     if not saved.faction and #queue > 0 then
         MarkIncomplete("The saved sweep has no faction context; coverage may be incomplete.")
     end
-    state.running  = (saved.running == true or saved.state == "blocked") and #queue > 0
-    state.paused   = state.running and saved.paused == true
+    state.running           = (saved.running == true or saved.state == "blocked") and #queue > 0
+    state.paused            = state.running and saved.paused == true
+    requiresManualContinue  = state.paused and saved.requiresManualContinue == true
     if state.paused then
         state.state   = "paused"
-        state.reason  = "Sweep paused."
+        state.reason  = requiresManualContinue and "Sweep paused; click Continue to retry the last query."
+            or "Sweep paused."
     elseif state.running then
         state.state   = "ready"
         state.reason  = READY_REASON
@@ -934,21 +914,22 @@ function Scanner:Shutdown()
         return
     end
     NS.db.scanner = {
-        faction           = NS.context.faction,
-        state             = state.state,
-        running           = state.running,
-        paused            = state.paused,
-        awaiting          = state.awaiting or drainPending or externalPending,
-        scanBehavior      = scanBehavior,
-        queue             = queue,
-        sentQueries       = sentQueries,
-        sentAt            = sentAt,
-        holdUntil         = holdUntil,
-        completedQueries  = state.completedQueries,
-        plannedQueries    = state.plannedQueries,
-        newPlayers        = state.newPlayers,
-        incomplete        = state.incomplete,
-        reason            = state.incomplete and (coverageReason or state.reason) or nil,
+        faction                 = NS.context.faction,
+        state                   = state.state,
+        running                 = state.running,
+        paused                  = state.paused,
+        requiresManualContinue  = state.paused and requiresManualContinue or nil,
+        awaiting                = state.awaiting or drainPending or externalPending,
+        scanBehavior            = scanBehavior,
+        queue                   = queue,
+        sentQueries             = sentQueries,
+        sentAt                  = sentAt,
+        holdUntil               = holdUntil,
+        completedQueries        = state.completedQueries,
+        plannedQueries          = state.plannedQueries,
+        newPlayers              = state.newPlayers,
+        incomplete              = state.incomplete,
+        reason                  = state.incomplete and (coverageReason or state.reason) or nil,
     }
     EndRouting()
     StopTicker()
@@ -962,21 +943,25 @@ end
 
 -- Returns a fresh status snapshot of progress, current query, cooldown, and quarantine.
 function Scanner:GetStatus()
-    local inCombat,
-        inBattleground,
-        environmentUnavailable = ReadEnvironment()
+    local playerCombat  = ReadBoolean(UnitAffectingCombat, "player")
+    local locked        = ReadBoolean(InCombatLockdown)
+    local inBattleground,
+        instanceKnown = ReadBattleground()
+    local inCombat                = playerCombat == true or locked == true
+    local environmentUnavailable  = playerCombat == nil or locked == nil or not instanceKnown
+
     local reason = state.reason
     if state.incomplete and coverageReason and reason ~= coverageReason then
         reason = reason .. " " .. coverageReason
     end
-    local holdReason = EnvironmentHold(inCombat, inBattleground, environmentUnavailable)
-    if state.running and holdReason then
-        reason = reason .. " " .. holdReason
+    if state.running and inBattleground then
+        reason = reason .. " " .. BATTLEGROUND_HOLD
     end
     return {
         state                   = state.state,
         running                 = state.running,
         paused                  = state.paused,
+        canResume               = state.running and state.paused and not requiresManualContinue,
         awaiting                = state.awaiting,
         completedQueries        = state.completedQueries,
         plannedQueries          = state.plannedQueries,
@@ -1017,10 +1002,9 @@ function Scanner:Continue()
     if state.awaiting then
         return false, "Waiting for the current Who response."
     end
-    local holdReason = EnvironmentHold(ReadEnvironment())
-    if holdReason then
+    if ReadBattleground() then
         Notify()
-        return false, holdReason
+        return false, BATTLEGROUND_HOLD
     end
     if NativeWhoShown() then
         Notify()
@@ -1045,12 +1029,13 @@ function Scanner:Continue()
         Finish()
         return false, state.reason
     end
-    state.paused    = false
-    state.awaiting  = true
-    state.state     = "waiting"
-    state.reason    = "Waiting for a Who response."
-    pendingQuery    = queue[1]
-    pendingContext  = NS.context.key
+    requiresManualContinue  = false
+    state.paused            = false
+    state.awaiting          = true
+    state.state             = "waiting"
+    state.reason            = "Waiting for a Who response."
+    pendingQuery            = queue[1]
+    pendingContext          = NS.context.key
     local queryText = QueryText(pendingQuery)
     pendingDebug  = debugEnabled
     sentAt        = Clock()
@@ -1104,6 +1089,29 @@ function Scanner:Pause()
     state.paused  = true
     state.state   = "paused"
     state.reason  = state.awaiting and "Paused; the outstanding response will still be collected." or "Sweep paused."
+    Notify()
+    return true
+end
+
+-- Resume a paused sweep without sending a Who request. The next eligible action drives dispatch.
+function Scanner:Resume()
+    if not state.running or not state.paused or requiresManualContinue then
+        return false
+    end
+    state.paused = false
+    if pauseBeforeTimeout ~= nil then
+        pauseBeforeTimeout = false
+    end
+    state.state = state.awaiting and "waiting" or "ready"
+    if state.awaiting then
+        state.reason = "Waiting for a Who response."
+    elseif externalPending then
+        state.reason = "Waiting for the external Who response."
+    elseif drainPending then
+        state.reason = "Waiting for the Who retry cooldown."
+    elseif state.reason ~= THROTTLED_REASON then
+        state.reason = READY_REASON
+    end
     Notify()
     return true
 end
@@ -1233,7 +1241,7 @@ if WorldFrame and WorldFrame.HookScript then
             and not state.paused
             and not NativeWhoShown()
             and Cooldown() == 0
-            and not EnvironmentHold(ReadEnvironment())
+            and not ReadBattleground()
         then
             Scanner:Continue()
         end

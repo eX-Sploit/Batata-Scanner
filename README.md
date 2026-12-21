@@ -23,6 +23,7 @@ Batata Scanner saves local observations from your characters and turns them into
 | `/bs scan` | Start a scan sweep |
 | `/bs next` | Send the next queued query |
 | `/bs pause` | Pause scanning while keeping the queue |
+| `/bs resume` | Unpause the sweep and wait for the next eligible click |
 | `/bs stop` | Stop the current queue but keep collected data |
 | `/bs status` | Show current scan status and saved player count |
 | `/bs debug` | Toggle Who query and response-size diagnostics |
@@ -33,7 +34,7 @@ Batata Scanner saves local observations from your characters and turns them into
 
 Browse what you have recorded, search by name or details, and sort or filter the list to find someone again. Scanner shows players from your current character's faction. The browser displays up to 1,000 matches at a time; this limit does not cap your saved collection.
 
-Start a `/who` sweep with Play or `/bs scan`. Choose a level range, classes, and scan speed to shape your search. A sweep is bounded and click-driven: requests wait for an eligible action and never fire from a timer. Combat, battlegrounds, the native Who window, and cooldowns can pause requests. If results are incomplete, Scanner tells you rather than presenting them as a complete census.
+Start a `/who` sweep with Play or `/bs scan`. Choose a level range, classes, and scan speed to shape your search. A sweep is bounded and click-driven: requests wait for an eligible action and never fire from a timer. Scanning continues in combat. Entering a battleground pauses new requests until the next eligible click after you leave. The native Who window and cooldowns can also delay requests. If results are incomplete, Scanner tells you rather than presenting them as a complete census.
 
 ### Census
 
@@ -67,6 +68,14 @@ Made for personal discovery, Batata Scanner keeps your observations on your acco
 If you are building another addon and want to read Batata Scanner’s data, see [docs/API.md](docs/API.md).
 
 That API is intentionally read-only and designed to return copies of data instead of exposing internal storage directly. Consumers can use budgeted snapshot cursors and a sequenced change feed to retrieve large collections without synchronous full-population queries.
+
+## Packaging a release
+
+Publish a GitHub release from a tag that includes the [release workflow](.github/workflows/package-release.yml). GitHub Actions attaches `Batata-Scanner-v<version>.zip` under the release's **Assets**. Extract it into `Interface/AddOns`.
+
+The ZIP contains the TOC, the files it loads, and the files listed in `EXTRA_FILES` in the [packaging script](.github/scripts/package_release.py). Add artwork or other files that are loaded indirectly to that list. The filename uses the version from the TOC.
+
+To build the same ZIP locally, run `python .github/scripts/package_release.py <output-directory>` with your chosen output folder. If the repository uses immutable releases, build the ZIP locally and attach it to the draft before publishing.
 
 ## License
 
