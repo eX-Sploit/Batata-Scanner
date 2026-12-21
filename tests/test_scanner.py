@@ -1088,7 +1088,7 @@ class ScannerTests(unittest.TestCase):
 
     def test_environment_holds_block_all_dispatch_paths_without_manual_pause(self):
         """Verifies that environment holds block all dispatch paths without manual pause."""
-        for combat, instance_kind in ((True, "none"), (False, "pvp"), (True, "pvp")):
+        for combat, instance_kind in ((False, "pvp"), (True, "pvp")):
             with self.subTest(combat=combat, instance_kind=instance_kind):
                 self.harness = Harness(setup=STOPPED_SETUP +
                     f'combatLockdown={str(combat).lower()}; instanceKind="{instance_kind}"')
@@ -1103,18 +1103,17 @@ class ScannerTests(unittest.TestCase):
                 self.check("#whoCalls==0 and not NS.Scanner:GetStatus().awaiting")
                 self.check("LFGWhoListFrame:IsEventRegistered('WHO_LIST_UPDATE') and not whoRouting")
 
-    def test_player_combat_holds_dispatch_without_lockdown(self):
-        """Verifies that player combat holds dispatch without lockdown."""
+    def test_combat_allows_start_and_world_clicks(self):
         self.harness.execute('''
             playerCombat=true
-            assert(not InCombatLockdown())
-            Click(function() assert(not NS.Scanner:Start()) end)
-            assert(NS.Scanner:GetStatus().inCombat and not NS.Scanner:GetStatus().environmentUnavailable)
-            playerCombat=false
-            Emit("PLAYER_REGEN_ENABLED")
-            assert(#whoCalls==0 and not NS.Scanner:GetStatus().inCombat)
-            Click(function() assert(NS.Scanner:Continue()) end)
-            assert(#whoCalls==1)
+            Emit("PLAYER_REGEN_DISABLED")
+            Click(function() assert(NS.Scanner:Start({minLevel=1,maxLevel=20})) end)
+            assert(NS.Scanner:GetStatus().inCombat and #whoCalls==1)
+            Deliver({})
+            Advance(6)
+            combatLockdown=true
+            Click(function() WorldFrame:GetScript("OnMouseDown")(WorldFrame) end)
+            assert(#whoCalls==2 and whoCalls[2]=="11-20")
         ''')
 
     def test_environment_holds_clear_independently_without_dispatching(self):
@@ -1167,7 +1166,7 @@ class ScannerTests(unittest.TestCase):
             assert(LFGWhoListFrame:IsEventRegistered("WHO_LIST_UPDATE") and not whoRouting)
             Advance(6)
             Click(function() assert(not NS.Scanner:Continue()) end)
-            combatLockdown=false; instanceKind="none"; Emit("PLAYER_REGEN_ENABLED")
+            instanceKind="none"; Emit("ZONE_CHANGED_NEW_AREA")
             assert(#whoCalls==1 and not NS.Scanner:GetStatus().incomplete)
             Click(function() assert(NS.Scanner:Continue()) end)
             assert(#whoCalls==2 and whoCalls[2]=="11-20")
@@ -1177,17 +1176,16 @@ class ScannerTests(unittest.TestCase):
         """Verifies that environment is rechecked without events and non battlegrounds are allowed."""
         for instance_kind in ("none", "party", "raid", "arena", "scenario"):
             with self.subTest(instance_kind=instance_kind):
-                self.harness = Harness(setup=SCANNER_SETUP + f'instanceKind="{instance_kind}"')
+                self.harness = Harness(setup=SCANNER_SETUP + f'originalKind="{instance_kind}"')
                 self.harness.execute('''
-                    combatLockdown=true
+                    combatLockdown=true; instanceKind="pvp"
                     Click(function() assert(not NS.Scanner:Continue()) end)
-                    combatLockdown=false
+                    instanceKind=originalKind
                     Click(function() assert(NS.Scanner:Continue()) end)
                     assert(#whoCalls==1 and not NS.Scanner:GetStatus().inBattleground)
                 ''')
 
-    def test_environment_failures_hold_dispatch_until_a_readable_state_returns(self):
-        """Verifies that environment failures hold dispatch until a readable state returns."""
+    def test_unavailable_environment_is_informational(self):
         for broken_api in (
             "UnitAffectingCombat=nil",
             "UnitAffectingCombat=function() return {secret=true} end",
@@ -1203,17 +1201,16 @@ class ScannerTests(unittest.TestCase):
         ):
             with self.subTest(broken_api=broken_api):
                 self.harness = Harness(setup=SCANNER_SETUP + broken_api)
-                self.harness.click("assert(not NS.Scanner:Continue())")
-                self.check("NS.Scanner:GetStatus().environmentUnavailable and #whoCalls==0")
-                self.harness.execute('''
-                    InCombatLockdown=function() return false end
-                    UnitAffectingCombat=function() return false end
-                    IsInInstance=function() return false,"none" end
-                    Emit("PLAYER_ENTERING_WORLD",false,true)
-                    assert(#whoCalls==0 and not NS.Scanner:GetStatus().environmentUnavailable)
-                    Click(function() assert(NS.Scanner:Continue()) end)
-                    assert(#whoCalls==1)
-                ''')
+                self.harness.click("assert(NS.Scanner:Continue())")
+                self.check("NS.Scanner:GetStatus().environmentUnavailable and #whoCalls==1")
+
+    def test_readable_battleground_type_holds_even_with_missing_context(self):
+        self.harness = Harness(setup=SCANNER_SETUP + '''
+            InCombatLockdown=nil
+            IsInInstance=function() return {secret=true},"pvp" end
+        ''')
+        self.harness.click("assert(not NS.Scanner:Continue())")
+        self.check("NS.Scanner:GetStatus().inBattleground and #whoCalls==0")
 
     def test_passive_observations_continue_during_combat_and_battleground_holds(self):
         """Verifies that passive observations continue during combat and battleground holds."""

@@ -138,45 +138,19 @@ local function ReadBoolean(reader, ...)
     end
 end
 
--- Reads combat and instance context, treating unknown state as a dispatch hold.
-local function ReadEnvironment()
-    local playerCombat    = ReadBoolean(UnitAffectingCombat, "player")
-    local locked          = ReadBoolean(InCombatLockdown)
-    local inCombat        = playerCombat == true or locked == true
-    local inBattleground  = false
-    local combatKnown     = playerCombat ~= nil and locked ~= nil
-    local instanceKnown   = false
+local BATTLEGROUND_HOLD = "Who scanning is paused inside a battleground."
+
+-- Returns battleground detection and whether both instance values were readable.
+local function ReadBattleground()
     if type(IsInInstance) == "function" then
         local succeeded,
             inside,
             instanceType = pcall(IsInInstance)
-        if
-            succeeded
-            and NS.Readable(inside)
-            and type(inside) == "boolean"
-            and NS.Readable(instanceType)
-            and type(instanceType) == "string"
-            and instanceType ~= ""
-        then
-            inBattleground  = instanceType == "pvp"
-            instanceKnown   = true
+        if succeeded and NS.Readable(instanceType) and type(instanceType) == "string" and instanceType ~= "" then
+            return instanceType == "pvp", NS.Readable(inside) and type(inside) == "boolean"
         end
     end
-    return inCombat, inBattleground, not combatKnown or not instanceKnown
-end
-
--- Returns the user-facing reason that currently blocks a new Who query, if any.
--- @param inCombat Whether player combat or combat lockdown is active.
--- @param inBattleground Whether the current instance is a battleground.
--- @param environmentUnavailable Whether a required environment getter was unreadable.
-local function EnvironmentHold(inCombat, inBattleground, environmentUnavailable)
-    if inCombat then
-        return "Who scanning is paused during combat."
-    elseif inBattleground then
-        return "Who scanning is paused inside a battleground."
-    elseif environmentUnavailable then
-        return "Who scanning is paused because combat or instance state is unavailable."
-    end
+    return false, false
 end
 
 -- Hooks available native Who frames once so visibility changes refresh scan status.
@@ -962,16 +936,19 @@ end
 
 -- Returns a fresh status snapshot of progress, current query, cooldown, and quarantine.
 function Scanner:GetStatus()
-    local inCombat,
-        inBattleground,
-        environmentUnavailable = ReadEnvironment()
+    local playerCombat  = ReadBoolean(UnitAffectingCombat, "player")
+    local locked        = ReadBoolean(InCombatLockdown)
+    local inBattleground,
+        instanceKnown = ReadBattleground()
+    local inCombat                = playerCombat == true or locked == true
+    local environmentUnavailable  = playerCombat == nil or locked == nil or not instanceKnown
+
     local reason = state.reason
     if state.incomplete and coverageReason and reason ~= coverageReason then
         reason = reason .. " " .. coverageReason
     end
-    local holdReason = EnvironmentHold(inCombat, inBattleground, environmentUnavailable)
-    if state.running and holdReason then
-        reason = reason .. " " .. holdReason
+    if state.running and inBattleground then
+        reason = reason .. " " .. BATTLEGROUND_HOLD
     end
     return {
         state                   = state.state,
@@ -1017,10 +994,9 @@ function Scanner:Continue()
     if state.awaiting then
         return false, "Waiting for the current Who response."
     end
-    local holdReason = EnvironmentHold(ReadEnvironment())
-    if holdReason then
+    if ReadBattleground() then
         Notify()
-        return false, holdReason
+        return false, BATTLEGROUND_HOLD
     end
     if NativeWhoShown() then
         Notify()
@@ -1233,7 +1209,7 @@ if WorldFrame and WorldFrame.HookScript then
             and not state.paused
             and not NativeWhoShown()
             and Cooldown() == 0
-            and not EnvironmentHold(ReadEnvironment())
+            and not ReadBattleground()
         then
             Scanner:Continue()
         end

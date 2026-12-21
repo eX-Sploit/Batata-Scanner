@@ -33,7 +33,7 @@ Batata Scanner saves local observations from your characters and turns them into
 
 Browse what you have recorded, search by name or details, and sort or filter the list to find someone again. Scanner shows players from your current character's faction. The browser displays up to 1,000 matches at a time; this limit does not cap your saved collection.
 
-Start a `/who` sweep with Play or `/bs scan`. Choose a level range, classes, and scan speed to shape your search. A sweep is bounded and click-driven: requests wait for an eligible action and never fire from a timer. Combat, battlegrounds, the native Who window, and cooldowns can pause requests. If results are incomplete, Scanner tells you rather than presenting them as a complete census.
+Start a `/who` sweep with Play or `/bs scan`. Choose a level range, classes, and scan speed to shape your search. A sweep is bounded and click-driven: requests wait for an eligible action and never fire from a timer. Scanning continues in combat. Entering a battleground pauses new requests until the next eligible click after you leave. The native Who window and cooldowns can also delay requests. If results are incomplete, Scanner tells you rather than presenting them as a complete census.
 
 ### Census
 

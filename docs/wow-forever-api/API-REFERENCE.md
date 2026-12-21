@@ -81,11 +81,11 @@ An identifier search of the [pinned archive](https://codeload.github.com/Gethe/w
 
 For bounded browser sorting, prefer explicit resumable sort state with a per-frame work budget rather than a required `coroutine.wrap`/`yield` dependency. Any future coroutine path needs ordinary-addon capability and yield/resume verification on the named build, with a non-coroutine fallback.
 
-## Combat and battleground dispatch holds
+## Combat status and battleground dispatch hold
 
 Researched **2026-10-20** against the unchanged local source cache at **`735496de78ebd30ce816a0637982c556987f258c`**, **1.60.1 (70374)**; the baseline collection date remains **2026-10-14**. These are pinned declarations/native callers, **not current-client or in-game verification**.
 
-**Recommended synchronous pair: global `InCombatLockdown()` and global `IsInInstance()`.** Use them for a conservative combat-lockdown/battleground dispatch hold, not as proof that lockdown equals every unit combat state.
+Use the second return from `IsInInstance()` to detect battlegrounds. Combat and lockdown getters provide status information only.
 
 | API | Pinned semantics and native evidence |
 |---|---|
@@ -102,4 +102,4 @@ Researched **2026-10-20** against the unchanged local source cache at **`735496d
 | `PLAYER_ENTERING_WORLD` | Synchronous; payload `(isInitialLogin: bool, isReloadingUi: bool)`, both non-nil. Refresh world context, including login/reload; do not restrict refreshes to true flags. [Declaration](https://github.com/Gethe/wow-ui-source/blob/735496de78ebd30ce816a0637982c556987f258c/Interface/AddOns/Blizzard_APIDocumentationGenerated/SystemDocumentation.lua#L134). |
 | `ZONE_CHANGED_NEW_AREA` | Synchronous, no payload. Refresh instance context; the native battlefield map handles this and world entry together. [Declaration](https://github.com/Gethe/wow-ui-source/blob/735496de78ebd30ce816a0637982c556987f258c/Interface/AddOns/Blizzard_APIDocumentationGenerated/MapDocumentation.lua#L663), [native handler](https://github.com/Gethe/wow-ui-source/blob/735496de78ebd30ce816a0637982c556987f258c/Interface/AddOns/Blizzard_BattlefieldMap/Mainline/Blizzard_BattlefieldMap.lua#L187). |
 
-**Implemented policy (6.20.0):** use `UnitAffectingCombat("player")` as well as `InCombatLockdown()` so either readable true holds dispatch, without assuming their timings are identical. Both combat getters and `IsInInstance()` must yield readable, correctly typed values before dispatch is permitted. Hold when combat or lockdown is true, the instance type is `"pvp"`, or detection is unknown. Status reads and send paths obtain current values; event handlers only notify. Clearing a hold permits the next eligible user input, never autonomous `SendWho`. Keep manual pause, cooldown/quarantine, queued work, outstanding-result ownership, and native routing rules intact. Hold flags are recomputed, not persisted. Apply this only to Who dispatch; **passive observation remains unchanged**. Event declarations do not guarantee getter ordering during transitions, complete battleground coverage, server acceptance, or combat/arena behavior on the installed build. Those require named-build ordinary-addon runtime checks; neither native callers nor mocks establish them.
+**Implemented policy** Only a readable instance type of `"pvp"` pauses new Who queries for environmental reasons. Combat, lockdown, and unavailable context remain visible in status. Leaving a battleground allows the next eligible user action to send. Events never send queries. Manual pause, cooldowns, outstanding replies, native routing, and passive observation remain unchanged. Getter timing, client restrictions, and server acceptance still require in-game verification.

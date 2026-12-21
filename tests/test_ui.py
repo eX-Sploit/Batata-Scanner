@@ -445,8 +445,8 @@ class UIContracts(unittest.TestCase):
             assert(#whoCalls==2 and #errors==0)
         ''')
 
-    def test_combat_and_battleground_holds_update_labels_and_preserve_manual_pause(self):
-        """Verifies that combat and battleground holds update labels and preserve manual pause."""
+    def test_battleground_hold_updates_labels_and_preserve_manual_pause(self):
+        """Verifies that the battleground hold updates labels and preserve manual pause."""
         self.check('''
             NS.UI:Show()
             NS.UI:SelectPage("Scanner")
@@ -455,13 +455,13 @@ class UIContracts(unittest.TestCase):
             playerCombat=true
             Emit("PLAYER_REGEN_DISABLED")
             Advance(0.2)
-            assert(panel.scanStatus:GetText()=="Paused: Combat")
+            assert(panel.scanStatus:GetText()=="Scanning")
             assert(panel.scanButton:IsEnabled() and panel.stopBtn:IsEnabled())
             assert(not panel.scanButton.playIcon:IsShown())
             instanceKind="pvp"
             Emit("ZONE_CHANGED_NEW_AREA")
             Advance(0.2)
-            assert(panel.scanStatus:GetText()=="Paused: Combat")
+            assert(panel.scanStatus:GetText()=="Paused: Battleground")
             playerCombat=false
             Emit("PLAYER_REGEN_ENABLED")
             Advance(0.2)
@@ -491,7 +491,7 @@ class UIContracts(unittest.TestCase):
             LFGWhoListFrame:Show()
             Emit("PLAYER_REGEN_DISABLED")
             Advance(0.2)
-            assert(panel.scanStatus:GetText()=="Paused: Combat")
+            assert(panel.scanStatus:GetText()=="Paused: Battleground")
             combatLockdown=false; instanceKind="none"
             Emit("PLAYER_REGEN_ENABLED")
             Advance(0.2)
@@ -505,8 +505,8 @@ class UIContracts(unittest.TestCase):
             assert(#whoCalls==1 and #errors==0)
         ''')
 
-    def test_unavailable_environment_keeps_play_disabled_after_stop(self):
-        """Verifies that unavailable environment keeps play disabled after stop."""
+    def test_unavailable_environment_keeps_play_enabled_after_stop(self):
+        """Verifies that unavailable environment keeps play enabled after stop."""
         self.check('''
             NS.UI:Show()
             NS.UI:SelectPage("Scanner")
@@ -514,11 +514,11 @@ class UIContracts(unittest.TestCase):
             IsInInstance=nil
             Emit("ZONE_CHANGED_NEW_AREA")
             Advance(0.2)
-            assert(panel.scanStatus:GetText()=="Paused: Unavailable")
+            assert(panel.scanStatus:GetText()=="Scanning")
             assert(panel.stopBtn:IsEnabled() and panel.scanButton:IsEnabled())
             ClickWidget(panel.stopBtn)
             NS.UI:Refresh()
-            assert(panel.scanStatus:GetText()=="Stopped" and not panel.scanButton:IsEnabled())
+            assert(panel.scanStatus:GetText()=="Stopped" and panel.scanButton:IsEnabled())
             IsInInstance=function() return false,"none" end
             Emit("PLAYER_ENTERING_WORLD",false,false)
             Advance(0.2)
