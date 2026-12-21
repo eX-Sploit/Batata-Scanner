@@ -69,6 +69,14 @@ If you are building another addon and want to read Batata Scanner’s data, see 
 
 That API is intentionally read-only and designed to return copies of data instead of exposing internal storage directly. Consumers can use budgeted snapshot cursors and a sequenced change feed to retrieve large collections without synchronous full-population queries.
 
+## Packaging a release
+
+Publish a GitHub release from a tag that includes the [release workflow](.github/workflows/package-release.yml). GitHub Actions attaches `Batata-Scanner-v<version>.zip` under the release's **Assets**. Extract it into `Interface/AddOns`.
+
+The ZIP contains the TOC, the files it loads, and the files listed in `EXTRA_FILES` in the [packaging script](.github/scripts/package_release.py). Add artwork or other files that are loaded indirectly to that list. The filename uses the version from the TOC.
+
+To build the same ZIP locally, run `python .github/scripts/package_release.py <output-directory>` with your chosen output folder. If the repository uses immutable releases, build the ZIP locally and attach it to the draft before publishing.
+
 ## License
 
 Batata Scanner is licensed under the [Creative Commons Attribution-NonCommercial 4.0 International license](LICENSE) (CC BY-NC 4.0).
